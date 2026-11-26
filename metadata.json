@@ -1,0 +1,6 @@
+{
+  "name": "Vanguard Ledger — Web App Security Audit",
+  "description": "Full-stack web application security audit showcasing six real-world vulnerabilities, modern TypeScript/Express/React remediations, live before/after verification lab, and complete audit documentation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
