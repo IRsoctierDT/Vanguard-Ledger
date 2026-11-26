@@ -1,3 +1,7 @@
+export type FindingStatus = 'open' | 'in_progress' | 'remediated' | 'verified';
+
+export type ServerHealthStatus = 'checking' | 'connected' | 'offline';
+
 export type WorkspaceView =
   | { kind: 'overview' }
   | { kind: 'lab'; vulnId: string }

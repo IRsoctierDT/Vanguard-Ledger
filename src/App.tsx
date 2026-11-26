@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Download, Menu } from 'lucide-react';
 import {
   generateFullAuditBundleMarkdown,
@@ -11,9 +11,19 @@ import { Sidebar } from './components/Sidebar';
 import { VulnerabilityReport } from './components/VulnerabilityReport';
 import {
   downloadTextFile,
+  type FindingStatus,
+  type ServerHealthStatus,
   type VerificationSuiteResponse,
   type WorkspaceView,
 } from './types/audit';
+
+function createInitialStatuses(): Record<string, FindingStatus> {
+  const initial: Record<string, FindingStatus> = {};
+  for (const finding of VULNERABILITY_FINDINGS) {
+    initial[finding.id] = 'remediated';
+  }
+  return initial;
+}
 
 export default function App() {
   const [view, setView] = useState<WorkspaceView>({ kind: 'overview' });
@@ -22,13 +32,47 @@ export default function App() {
   const [suiteResult, setSuiteResult] = useState<VerificationSuiteResponse | null>(null);
   const [suiteRunning, setSuiteRunning] = useState(false);
   const [suiteError, setSuiteError] = useState<string | null>(null);
-  const [verifiedIds, setVerifiedIds] = useState<Set<string>>(new Set());
+  const [findingStatuses, setFindingStatuses] =
+    useState<Record<string, FindingStatus>>(createInitialStatuses);
+  const [serverHealth, setServerHealth] = useState<ServerHealthStatus>('checking');
+
+  const checkServerHealth = useCallback(async () => {
+    setServerHealth('checking');
+    try {
+      const res = await fetch('/api/health');
+      setServerHealth(res.ok ? 'connected' : 'offline');
+    } catch {
+      setServerHealth('offline');
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkServerHealth();
+  }, [checkServerHealth]);
 
   const handleMarkVerified = (vulnId: string) => {
-    setVerifiedIds((prev) => {
-      if (prev.has(vulnId)) return prev;
-      const next = new Set(prev);
-      next.add(vulnId);
+    setFindingStatuses((prev) => {
+      if (prev[vulnId] === 'verified') return prev;
+      return { ...prev, [vulnId]: 'verified' };
+    });
+  };
+
+  const handleUpdateFindingStatus = (vulnId: string, status: FindingStatus) => {
+    setFindingStatuses((prev) => ({ ...prev, [vulnId]: status }));
+  };
+
+  const handleScrubStage = (stage: number) => {
+    setFindingStatuses((prev) => {
+      const next: Record<string, FindingStatus> = {};
+      VULNERABILITY_FINDINGS.forEach((finding, idx) => {
+        if (idx < stage) {
+          next[finding.id] = prev[finding.id] === 'verified' ? 'verified' : 'remediated';
+        } else if (idx === stage && stage > 0 && stage < VULNERABILITY_FINDINGS.length) {
+          next[finding.id] = 'in_progress';
+        } else {
+          next[finding.id] = 'open';
+        }
+      });
       return next;
     });
   };
@@ -43,8 +87,16 @@ export default function App() {
       }
       const data = (await res.json()) as VerificationSuiteResponse;
       setSuiteResult(data);
-      const passedIds = data.results.filter((r) => r.verifiedRemediated).map((r) => r.vulnId);
-      setVerifiedIds((prev) => new Set([...prev, ...passedIds]));
+      setServerHealth('connected');
+      setFindingStatuses((prev) => {
+        const next = { ...prev };
+        for (const item of data.results) {
+          if (item.verifiedRemediated) {
+            next[item.vulnId] = 'verified';
+          }
+        }
+        return next;
+      });
     } catch (err) {
       setSuiteError(
         err instanceof Error ? err.message : 'Unable to execute automated verification suite.',
@@ -86,7 +138,9 @@ export default function App() {
       <Sidebar
         view={view}
         onNavigate={setView}
-        verifiedIds={verifiedIds}
+        findingStatuses={findingStatuses}
+        serverHealth={serverHealth}
+        onRecheckHealth={() => void checkServerHealth()}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -145,6 +199,8 @@ export default function App() {
           {view.kind === 'overview' && (
             <AuditOverview
               onNavigate={setView}
+              findingStatuses={findingStatuses}
+              onScrubStage={handleScrubStage}
               suiteResult={suiteResult}
               suiteRunning={suiteRunning}
               suiteError={suiteError}
@@ -162,7 +218,12 @@ export default function App() {
           )}
 
           {view.kind === 'report' && currentFinding && (
-            <VulnerabilityReport finding={currentFinding} onNavigate={setView} />
+            <VulnerabilityReport
+              finding={currentFinding}
+              status={findingStatuses[currentFinding.id] ?? 'remediated'}
+              onChangeStatus={(status) => handleUpdateFindingStatus(currentFinding.id, status)}
+              onNavigate={setView}
+            />
           )}
 
           {view.kind === 'repo' && <RepoExplorer initialFile={view.initialFile} />}

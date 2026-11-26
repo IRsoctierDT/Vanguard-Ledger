@@ -12,12 +12,18 @@ import {
 import { AUDIT_METADATA, VULNERABILITY_FINDINGS, type Severity } from '../shared/auditCatalog';
 import {
   severityTextClass,
+  type FindingStatus,
   type VerificationSuiteResponse,
   type WorkspaceView,
 } from '../types/audit';
+import { AuditProgressSlider } from './AuditProgressSlider';
+import { RiskMatrix } from './RiskMatrix';
+import { FindingStatusIndicator } from './StatusIndicator';
 
 interface AuditOverviewProps {
   onNavigate: (next: WorkspaceView) => void;
+  findingStatuses: Record<string, FindingStatus>;
+  onScrubStage: (stage: number) => void;
   suiteResult: VerificationSuiteResponse | null;
   suiteRunning: boolean;
   suiteError: string | null;
@@ -28,6 +34,8 @@ const ARCH_IMAGE_PATH = '/src/assets/images/security_architecture_schematic_1795
 
 export function AuditOverview({
   onNavigate,
+  findingStatuses,
+  onScrubStage,
   suiteResult,
   suiteRunning,
   suiteError,
@@ -51,7 +59,18 @@ export function AuditOverview({
     );
   });
 
-  const verifiedMap = new Map(suiteResult?.results.map((r) => [r.vulnId, r]) ?? []);
+  const totalFindings = VULNERABILITY_FINDINGS.length;
+  const completedFindings = VULNERABILITY_FINDINGS.filter((f) => {
+    const s = findingStatuses[f.id] ?? 'remediated';
+    return s === 'remediated' || s === 'verified';
+  }).length;
+  const openFindings = VULNERABILITY_FINDINGS.filter(
+    (f) => (findingStatuses[f.id] ?? 'remediated') === 'open',
+  ).length;
+  const verifiedFindings = VULNERABILITY_FINDINGS.filter(
+    (f) => (findingStatuses[f.id] ?? 'remediated') === 'verified',
+  ).length;
+  const completionPct = Math.round((completedFindings / totalFindings) * 100);
 
   return (
     <div className="space-y-10">
@@ -145,16 +164,28 @@ export function AuditOverview({
       >
         <div className="p-5">
           <div className="text-xs font-medium text-slate-500">Findings Audited</div>
-          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-950">6</div>
+          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-950">
+            {totalFindings}
+          </div>
           <div className="mt-1 text-xs text-slate-500">2 Critical · 3 High · 1 Medium</div>
         </div>
 
         <div className="p-5">
-          <div className="text-xs font-medium text-slate-500">Remediation Coverage</div>
-          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-700">
-            6 / 6
+          <div className="text-xs font-medium text-slate-500">Remediation Progress</div>
+          <div
+            className={`mt-1.5 text-2xl font-bold font-mono tabular-nums ${
+              completedFindings === totalFindings
+                ? 'text-emerald-700'
+                : completedFindings > 0
+                  ? 'text-blue-700'
+                  : 'text-red-700'
+            }`}
+          >
+            {completedFindings} / {totalFindings}
           </div>
-          <div className="mt-1 text-xs text-slate-500">100% patched with defense-in-depth</div>
+          <div className="mt-1 text-xs text-slate-500">
+            {completionPct}% patched · {openFindings} open
+          </div>
         </div>
 
         <div className="p-5">
@@ -166,13 +197,21 @@ export function AuditOverview({
         <div className="p-5">
           <div className="text-xs font-medium text-slate-500">Live Backend Verification</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-950">
-            {suiteResult ? `${suiteResult.passed} / ${suiteResult.total}` : 'Ready'}
+            {verifiedFindings} / {totalFindings}
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            {suiteResult ? 'All exploits confirmed blocked' : 'Run suite for live HTTP proof'}
+            {verifiedFindings === totalFindings
+              ? 'All exploits confirmed blocked'
+              : 'Run suite or lab to verify'}
           </div>
         </div>
       </section>
+
+      {/* Interactive Audit Progress Slider */}
+      <AuditProgressSlider findingStatuses={findingStatuses} onScrubStage={onScrubStage} />
+
+      {/* 2x2 Exploitability vs Impact Risk Matrix */}
+      <RiskMatrix findingStatuses={findingStatuses} onNavigate={onNavigate} />
 
       {/* Live Verification Suite Output (renders cleanly when executed or errored) */}
       {suiteError && (
@@ -328,7 +367,7 @@ export function AuditOverview({
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {filteredFindings.map((finding) => {
-                  const verified = verifiedMap.get(finding.id)?.verifiedRemediated;
+                  const status = findingStatuses[finding.id] ?? 'remediated';
                   return (
                     <tr
                       key={finding.id}
@@ -356,9 +395,7 @@ export function AuditOverview({
                         {finding.cvssScore}
                       </td>
                       <td className="py-3.5 px-4 text-xs whitespace-nowrap">
-                        <span className="text-emerald-700 font-medium">
-                          {verified ? 'Remediated · Verified' : finding.status}
-                        </span>
+                        <FindingStatusIndicator status={status} />
                       </td>
                       <td
                         className="py-3.5 px-6 text-right whitespace-nowrap"

@@ -1,11 +1,19 @@
-import { BookOpen, Check, FileText, FlaskConical, LayoutDashboard, ShieldCheck, X } from 'lucide-react';
+import { BookOpen, FileText, FlaskConical, LayoutDashboard, ShieldCheck, X } from 'lucide-react';
 import { VULNERABILITY_FINDINGS } from '../shared/auditCatalog';
-import { severityTextClass, type WorkspaceView } from '../types/audit';
+import {
+  severityTextClass,
+  type FindingStatus,
+  type ServerHealthStatus,
+  type WorkspaceView,
+} from '../types/audit';
+import { ConnectionStatusIndicator, FindingStatusIndicator } from './StatusIndicator';
 
 interface SidebarProps {
   view: WorkspaceView;
   onNavigate: (next: WorkspaceView) => void;
-  verifiedIds: Set<string>;
+  findingStatuses: Record<string, FindingStatus>;
+  serverHealth: ServerHealthStatus;
+  onRecheckHealth: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -13,10 +21,16 @@ interface SidebarProps {
 export function Sidebar({
   view,
   onNavigate,
-  verifiedIds,
+  findingStatuses,
+  serverHealth,
+  onRecheckHealth,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
+  const completedCount = VULNERABILITY_FINDINGS.filter((f) => {
+    const s = findingStatuses[f.id] ?? 'remediated';
+    return s === 'remediated' || s === 'verified';
+  }).length;
   const handleSelect = (next: WorkspaceView) => {
     onNavigate(next);
     onCloseMobile();
@@ -101,7 +115,7 @@ export function Sidebar({
 
           {VULNERABILITY_FINDINGS.map((finding) => {
             const isActive = view.kind === 'report' && view.vulnId === finding.id;
-            const isVerified = verifiedIds.has(finding.id);
+            const status = findingStatuses[finding.id] ?? 'remediated';
 
             return (
               <button
@@ -126,12 +140,7 @@ export function Sidebar({
                       {finding.number}. {finding.shortTitle}
                     </span>
                   </div>
-                  {isVerified && (
-                    <Check
-                      className="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                      aria-label="Live verification passed"
-                    />
-                  )}
+                  <FindingStatusIndicator status={status} compact />
                 </div>
                 <div className="mt-0.5 pl-5.5 flex items-center gap-1.5 text-xs text-slate-500">
                   <span className={severityTextClass(finding.severity)}>{finding.severity}</span>
@@ -144,9 +153,11 @@ export function Sidebar({
         </nav>
       </div>
 
-      <div className="px-5 py-4 border-t border-slate-200 text-xs text-slate-500 shrink-0">
-        <div className="font-medium text-slate-700">Vanguard Ledger v2.5</div>
-        <div className="mt-0.5">6 of 6 findings remediated</div>
+      <div className="px-5 py-4 border-t border-slate-200 space-y-2.5 shrink-0">
+        <ConnectionStatusIndicator status={serverHealth} onRefresh={onRecheckHealth} />
+        <div className="text-xs text-slate-500 font-mono tabular-nums">
+          Progress: {completedCount} / {VULNERABILITY_FINDINGS.length} remediated
+        </div>
       </div>
     </div>
   );
