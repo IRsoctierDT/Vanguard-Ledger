@@ -264,3 +264,127 @@ export const InvoiceNoteSchema = z.object({
   note: z.string().trim().min(1, 'Note cannot be empty.').max(500, 'Note exceeds 500 characters.'),
   referenceUrl: SafeHttpsUrlSchema.optional().default(''),
 });
+
+/**
+ * VULN-07 (OWASP A02:2025 Security Misconfiguration / API8):
+ * Strict trusted origin allowlist for credentialed CORS responses.
+ */
+export const TRUSTED_CORS_ORIGINS = new Set<string>([
+  'https://app.vanguard-ledger.test',
+  'https://admin.vanguard-ledger.test',
+]);
+
+export function validateCorsOrigin(origin: string): { allowed: boolean; reason: string } {
+  const trimmed = origin.trim();
+  if (!trimmed) {
+    return { allowed: true, reason: 'Same-origin request without Origin header.' };
+  }
+  if (TRUSTED_CORS_ORIGINS.has(trimmed)) {
+    return { allowed: true, reason: `Origin "${trimmed}" matched explicit CORS allowlist.` };
+  }
+  return {
+    allowed: false,
+    reason: `Blocked untrusted Origin "${trimmed}": arbitrary origin reflection with credentials is denied.`,
+  };
+}
+
+/**
+ * VULN-08 (OWASP A03:2025 Supply Chain & A08:2025 Data Integrity / API10):
+ * Constant-time HMAC-SHA256 webhook signature verification and pinned SHA-256 plugin digest allowlist.
+ */
+export const PINNED_PLUGIN_DIGESTS: Record<string, string> = {
+  'invoice-pdf-renderer@2.4.1':
+    'sha256-9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+  'tax-ledger-formatter@1.8.0':
+    'sha256-4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
+};
+
+export function signWebhookBody(rawBody: string): string {
+  return crypto.createHmac('sha256', getSigningSecret()).update(rawBody).digest('hex');
+}
+
+export function verifyWebhookSignature(rawBody: string, providedSignature: string): boolean {
+  const clean = providedSignature.replace(/^sha256=/i, '').trim();
+  if (!clean) return false;
+  const expected = signWebhookBody(rawBody);
+  const providedBuf = Buffer.from(clean, 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (providedBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
+export function verifyPinnedPluginManifest(
+  pkgName: string,
+  integrityDigest: string,
+): { verified: boolean; reason: string } {
+  const expected = PINNED_PLUGIN_DIGESTS[pkgName.trim()];
+  if (!expected) {
+    return {
+      verified: false,
+      reason: `Package "${pkgName}" is not present in the pinned production lockfile allowlist.`,
+    };
+  }
+  const providedBuf = Buffer.from(integrityDigest.trim(), 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (providedBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(providedBuf, expectedBuf)) {
+    return {
+      verified: false,
+      reason: `Integrity mismatch for "${pkgName}": provided SHA-256 digest does not match pinned lockfile hash.`,
+    };
+  }
+  return {
+    verified: true,
+    reason: `Verified pinned SHA-256 digest for "${pkgName}".`,
+  };
+}
+
+/**
+ * VULN-09 (OWASP A09:2025 Security Logging & Alerting / API4):
+ * Sanitizes CRLF/control characters for structured JSON logs and evaluates brute-force alert thresholds.
+ */
+export function sanitizeLogField(value: string, maxLength = 120): string {
+  return value
+    .replace(/[\r\n\t\x00-\x1f\x7f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
+export function evaluateAuthBurstPolicy(attemptCount: number, threshold = 5): {
+  rateLimited: boolean;
+  alertSeverity: 'none' | 'high';
+  alertCode: string | null;
+} {
+  if (attemptCount > threshold) {
+    return {
+      rateLimited: true,
+      alertSeverity: 'high',
+      alertCode: 'BRUTE_FORCE_THRESHOLD_EXCEEDED',
+    };
+  }
+  return {
+    rateLimited: false,
+    alertSeverity: 'none',
+    alertCode: null,
+  };
+}
+
+/**
+ * VULN-10 (OWASP A10:2025 Mishandling of Exceptional Conditions / API6):
+ * Strict positive finite transfer amount validation and fail-closed exception guard.
+ */
+export const LedgerTransferSchema = z
+  .object({
+    amountCents: z
+      .number()
+      .int('Transfer amount must be an integer number of cents.')
+      .positive('Transfer amount must be strictly greater than zero.')
+      .max(10_000_000, 'Transfer amount exceeds single-transaction ceiling ($100,000.00).'),
+    destinationAccount: z
+      .string()
+      .trim()
+      .regex(/^ACCT-[0-9]{4,8}$/, 'Destination account must match ACCT-XXXX format.'),
+    simulateApprovalTimeout: z.boolean().optional().default(false),
+  })
+  .strict();
+

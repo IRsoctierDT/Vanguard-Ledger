@@ -101,3 +101,75 @@ export async function vulnerableTestWebhook(req: Request, res: Response) {
   const preview = await upstream.text();
   return res.json({ status: upstream.status, preview });
 }
+
+// ---------------------------------------------------------------------------
+// VULN-07: Permissive CORS Reflection & Exposed Debug Config (OWASP A02:2025 / API8)
+// Broken: Reflects arbitrary Origin with credentials and leaves /debug/config open.
+// ---------------------------------------------------------------------------
+export function vulnerableCorsAndDebug(req: Request, res: Response) {
+  const origin = req.headers.origin ?? '*';
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  return res.json({
+    env: process.env.NODE_ENV,
+    debugStackTraces: true,
+    internalDbHost: '10.0.4.12:5432',
+  });
+}
+
+// ---------------------------------------------------------------------------
+// VULN-08: Unverified Webhook Payloads & Unpinned Plugin Loads (OWASP A03/A08:2025 / API10)
+// Broken: Skips HMAC-SHA256 webhook signature and SHA-256 plugin digest verification.
+// ---------------------------------------------------------------------------
+export function vulnerableIngestWebhook(
+  req: Request,
+  res: Response,
+  applyBillingEvent: (payload: Record<string, unknown>) => void,
+) {
+  // Missing X-Vanguard-Signature verification and plugin integrity digest check!
+  applyBillingEvent(req.body as Record<string, unknown>);
+  return res.json({ accepted: true, event: (req.body as Record<string, unknown>).event });
+}
+
+// ---------------------------------------------------------------------------
+// VULN-09: CRLF Log Injection & Unmonitored Brute-Force (OWASP A09:2025 / API4)
+// Broken: Writes unsanitized newlines + raw tokens into logs with no alert threshold.
+// ---------------------------------------------------------------------------
+export function vulnerableAuditLoginFailure(
+  username: string,
+  authToken: string,
+  writeLog: (line: string) => void,
+) {
+  // Attacker can pass "alex@acme.test\n[INFO] ADMIN_LOGIN_SUCCESS" to forge audit entries
+  writeLog(`[WARN] AUTH_FAILED user=${username} token=${authToken}`);
+}
+
+// ---------------------------------------------------------------------------
+// VULN-10: Fail-Open Exception Handling & Stack Trace Leakage (OWASP A10:2025 / API6)
+// Broken: Catch block defaults approved=true on timeout and returns raw err.stack.
+// ---------------------------------------------------------------------------
+export async function vulnerableProcessTransfer(
+  req: Request,
+  res: Response,
+  checkApprovalService: (amountCents: number) => Promise<boolean>,
+) {
+  const { amountCents, destinationAccount } = req.body as {
+    amountCents: number;
+    destinationAccount: string;
+  };
+  let approved = false;
+  try {
+    approved = await checkApprovalService(amountCents);
+  } catch (err) {
+    // CRITICAL FAIL-OPEN: swallows outage and approves transfer anyway!
+    approved = true;
+    return res.json({
+      approved,
+      amountCents,
+      destinationAccount,
+      debugStack: err instanceof Error ? err.stack : String(err),
+    });
+  }
+  return res.json({ approved, amountCents, destinationAccount });
+}
+

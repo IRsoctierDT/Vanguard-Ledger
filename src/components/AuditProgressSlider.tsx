@@ -7,13 +7,17 @@ interface AuditProgressSliderProps {
 }
 
 const STAGE_MILESTONES = [
-  { stage: 0, shortLabel: 'Baseline', description: 'Initial audit baseline: all 6 vulnerabilities open' },
+  { stage: 0, shortLabel: 'Base', description: 'Initial audit baseline: all 10 vulnerabilities open' },
   { stage: 1, shortLabel: '01. SQLi', description: 'Parameterized SQLite queries and tenant scoping applied' },
   { stage: 2, shortLabel: '02. IDOR', description: 'Object-level ownership authorization enforced on invoices' },
   { stage: 3, shortLabel: '03. Mass', description: 'Strict Zod allowlist blocking privilege escalation on profiles' },
   { stage: 4, shortLabel: '04. XSS', description: 'Safe React rendering, https-only links, and strict CSP active' },
   { stage: 5, shortLabel: '05. Auth', description: 'HMAC-SHA256 tokens, scrypt hashing, and rate limiting active' },
-  { stage: 6, shortLabel: '06. SSRF', description: 'Full remediation complete: path confinement and SSRF guards active' },
+  { stage: 6, shortLabel: '06. SSRF', description: 'Canonical path confinement and SSRF host guards active' },
+  { stage: 7, shortLabel: '07. CORS', description: 'Explicit CORS origin allowlist and debug routes disabled' },
+  { stage: 8, shortLabel: '08. Supply', description: 'Webhook HMAC verification and pinned SHA-256 plugin digests active' },
+  { stage: 9, shortLabel: '09. Logs', description: 'Sanitized structured JSON logging, redaction, and brute-force alerts active' },
+  { stage: 10, shortLabel: '10. Fail', description: 'Full remediation complete: fail-closed exception handling verified' },
 ];
 
 export function AuditProgressSlider({
@@ -41,28 +45,28 @@ export function AuditProgressSlider({
 
   const barFillClass =
     completedCount === total
-      ? 'bg-emerald-600'
+      ? 'bg-emerald-500'
       : completedCount >= 3
-        ? 'bg-blue-700'
+        ? 'bg-blue-500'
         : completedCount > 0
-          ? 'bg-amber-500'
-          : 'bg-red-600';
+          ? 'bg-amber-400'
+          : 'bg-red-500';
 
   return (
     <section
       aria-label="Audit remediation progress"
-      className="bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+      className="bg-[#111827] border border-slate-800 rounded-xl p-6 space-y-5"
     >
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span className="font-medium text-slate-700">Audit Progress Timeline</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <span className="font-medium text-slate-300">Audit Progress Timeline</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums text-slate-900 font-semibold">
+            <span className="font-mono tabular-nums text-slate-50 font-semibold">
               {completedCount} / {total} Remediated ({percent}%)
             </span>
           </div>
-          <h2 className="mt-1 text-base font-semibold text-slate-950">
+          <h2 className="mt-1 text-base font-semibold text-slate-50">
             Stage {completedCount}: {activeMilestone.description}
           </h2>
         </div>
@@ -71,16 +75,16 @@ export function AuditProgressSlider({
           <button
             type="button"
             onClick={() => onScrubStage(0)}
-            className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+            className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-900 border border-slate-700 hover:bg-slate-800 hover:text-white rounded-lg transition-colors whitespace-nowrap"
           >
-            Baseline (0/6)
+            Baseline (0/{total})
           </button>
           <button
             type="button"
             onClick={() => onScrubStage(total)}
-            className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+            className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-900 border border-slate-700 hover:bg-slate-800 hover:text-white rounded-lg transition-colors whitespace-nowrap"
           >
-            Remediated (6/6)
+            Remediated ({total}/{total})
           </button>
         </div>
       </div>
@@ -88,7 +92,7 @@ export function AuditProgressSlider({
       {/* Interactive Slider Track */}
       <div className="space-y-3">
         <div className="relative flex items-center h-6">
-          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/80">
+          <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700/80">
             <div
               className={`h-full transition-all duration-150 ${barFillClass}`}
               style={{ width: `${percent}%` }}
@@ -111,14 +115,14 @@ export function AuditProgressSlider({
           />
 
           <div
-            className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-white border-2 border-slate-900 shadow-sm transition-all duration-150"
+            className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-slate-50 border-2 border-blue-500 shadow-md transition-all duration-150"
             style={{ left: `${percent}%` }}
             aria-hidden="true"
           />
         </div>
 
         {/* Clickable Milestone Stops */}
-        <div className="grid grid-cols-7 gap-1 pt-0.5">
+        <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-11 gap-1 pt-0.5">
           {STAGE_MILESTONES.map((milestone) => {
             const isActive = milestone.stage === completedCount;
             const isPassed = milestone.stage <= completedCount;
@@ -129,10 +133,10 @@ export function AuditProgressSlider({
                 onClick={() => onScrubStage(milestone.stage)}
                 className={`text-left sm:text-center px-1 py-1 rounded-md text-[11px] transition-colors truncate ${
                   isActive
-                    ? 'font-semibold text-slate-950 bg-slate-100'
+                    ? 'font-semibold text-white bg-slate-800'
                     : isPassed
-                      ? 'font-medium text-slate-700 hover:bg-slate-50'
-                      : 'text-slate-400 hover:text-slate-700 hover:bg-slate-50'
+                      ? 'font-medium text-slate-300 hover:bg-slate-800/60'
+                      : 'text-slate-500 hover:text-slate-200 hover:bg-slate-800/40'
                 }`}
               >
                 {milestone.shortLabel}
@@ -143,37 +147,37 @@ export function AuditProgressSlider({
       </div>
 
       {/* Status Counts Breakdown */}
-      <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
+      <div className="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <div className="inline-flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-600" aria-hidden="true" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
             <span>Verified Live:</span>
-            <span className="font-mono tabular-nums font-semibold text-slate-950">
+            <span className="font-mono tabular-nums font-semibold text-slate-50">
               {verifiedCount}
             </span>
           </div>
           <div className="inline-flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true" />
             <span>Remediated:</span>
-            <span className="font-mono tabular-nums font-semibold text-slate-950">
+            <span className="font-mono tabular-nums font-semibold text-slate-50">
               {remediatedOnlyCount}
             </span>
           </div>
           <div className="inline-flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" />
+            <span className="w-2 h-2 rounded-full bg-amber-400" aria-hidden="true" />
             <span>In Progress:</span>
-            <span className="font-mono tabular-nums font-semibold text-slate-950">
+            <span className="font-mono tabular-nums font-semibold text-slate-50">
               {inProgressCount}
             </span>
           </div>
           <div className="inline-flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-red-600" aria-hidden="true" />
+            <span className="w-2 h-2 rounded-full bg-red-500" aria-hidden="true" />
             <span>Open:</span>
-            <span className="font-mono tabular-nums font-semibold text-slate-950">{openCount}</span>
+            <span className="font-mono tabular-nums font-semibold text-slate-50">{openCount}</span>
           </div>
         </div>
 
-        <span className="text-slate-400">
+        <span className="text-slate-500">
           Drag slider or click any stage to preview posture transitions
         </span>
       </div>

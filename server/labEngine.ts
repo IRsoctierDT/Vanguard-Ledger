@@ -2,14 +2,22 @@ import path from 'node:path';
 import { z } from 'zod';
 import {
   escapeHtml,
+  evaluateAuthBurstPolicy,
   InvoiceIdSchema,
   InvoiceNoteSchema,
   InvoiceSearchSchema,
+  LedgerTransferSchema,
+  PINNED_PLUGIN_DIGESTS,
   ProfileUpdateSchema,
+  sanitizeLogField,
   signAccessToken,
+  signWebhookBody,
+  validateCorsOrigin,
   validateSafeExportFilename,
   validateSafeWebhookUrl,
   verifyAccessToken,
+  verifyPinnedPluginManifest,
+  verifyWebhookSignature,
 } from './security.ts';
 import { createEphemeralSandboxDb, queryParameterized, type InvoiceRow, type UserRow } from './sandboxDb.ts';
 
@@ -37,7 +45,18 @@ export interface LabExecutionResult {
 }
 
 export const LabTestRequestSchema = z.object({
-  vulnId: z.enum(['VULN-01', 'VULN-02', 'VULN-03', 'VULN-04', 'VULN-05', 'VULN-06']),
+  vulnId: z.enum([
+    'VULN-01',
+    'VULN-02',
+    'VULN-03',
+    'VULN-04',
+    'VULN-05',
+    'VULN-06',
+    'VULN-07',
+    'VULN-08',
+    'VULN-09',
+    'VULN-10',
+  ]),
   mode: z.enum(['vulnerable', 'remediated']),
   payload: z.string().max(2000),
   secondaryPayload: z.string().max(1000).optional().default(''),
@@ -83,6 +102,14 @@ export async function runLabExecution(req: LabExecutionRequest): Promise<LabExec
       return runAuthTokenTest(req.mode, req.payload, startedAt);
     case 'VULN-06':
       return runPathTraversalAndSsrfTest(req.mode, req.payload, req.secondaryPayload ?? '', startedAt);
+    case 'VULN-07':
+      return runSecurityMisconfigTest(req.mode, req.payload, req.secondaryPayload ?? '', startedAt);
+    case 'VULN-08':
+      return runSupplyChainIntegrityTest(req.mode, req.payload, req.secondaryPayload ?? '', startedAt);
+    case 'VULN-09':
+      return runLoggingAndAlertingTest(req.mode, req.payload, req.secondaryPayload ?? '', startedAt);
+    case 'VULN-10':
+      return runExceptionalConditionsTest(req.mode, req.payload, startedAt);
     default:
       return {
         vulnId: req.vulnId,
@@ -850,3 +877,551 @@ async function runPathTraversalAndSsrfTest(
     durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
   };
 }
+
+async function runSecurityMisconfigTest(
+  mode: ExecutionMode,
+  rawOrigin: string,
+  rawProbePath: string,
+  startedAt: number,
+): Promise<LabExecutionResult> {
+  const origin = rawOrigin.trim() || 'https://evil-billing.test';
+  const probePath = rawProbePath.trim() || '/api/v1/debug/config';
+  const originCheck = validateCorsOrigin(origin);
+  const isDebugProbe = /debug|env|config|metrics/i.test(probePath);
+
+  if (mode === 'vulnerable') {
+    const exploited = !originCheck.allowed || isDebugProbe;
+    return {
+      vulnId: 'VULN-07',
+      mode,
+      statusCode: 200,
+      statusText: 'OK',
+      verdict: exploited ? 'exploited' : 'allowed_legitimate',
+      verdictLabel: exploited
+        ? 'Exploit Succeeded — Arbitrary CORS Reflected & Debug Exposed'
+        : 'Normal Origin Request Permitted',
+      summary: exploited
+        ? `Server reflected untrusted Origin "${origin}" with Access-Control-Allow-Credentials: true and exposed internal debug metadata on ${probePath}.`
+        : 'Trusted origin accessed a standard non-debug route.',
+      responseHeaders: {
+        'content-type': 'application/json; charset=utf-8',
+        'access-control-allow-origin': origin,
+        'access-control-allow-credentials': 'true',
+        'x-powered-by': 'Express 4.21.2',
+      },
+      responseBody: {
+        mode: 'vulnerable',
+        requestedPath: probePath,
+        corsReflectedOrigin: origin,
+        credentialsAllowed: true,
+        exposedDebugConfig: isDebugProbe
+          ? {
+              nodeEnv: 'production',
+              debugStackTraces: true,
+              internalDbHost: '10.0.4.12:5432',
+              featureFlags: { bypassRateLimit: true, verboseErrors: true },
+            }
+          : null,
+      },
+      executionTrace: [
+        `Incoming Origin header: ${origin}`,
+        `VULNERABLE CORS: Reflected Origin verbatim with Access-Control-Allow-Credentials: true`,
+        isDebugProbe
+          ? `EXPOSED ROUTE: ${probePath} returned internal configuration without environment guard or auth!`
+          : `Route ${probePath} responded normally.`,
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  // REMEDIATED MODE
+  const securityHeaders: Record<string, string> = {
+    'content-type': 'application/json; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    'strict-transport-security': 'max-age=31536000; includeSubDomains',
+    'referrer-policy': 'no-referrer',
+    vary: 'Origin',
+  };
+
+  if (!originCheck.allowed) {
+    return {
+      vulnId: 'VULN-07',
+      mode,
+      statusCode: 403,
+      statusText: 'Forbidden',
+      verdict: 'blocked',
+      verdictLabel: 'Untrusted Origin & Debug Route Blocked',
+      summary: `${originCheck.reason} Debug endpoints are disabled in production.`,
+      responseHeaders: securityHeaders,
+      responseBody: {
+        mode: 'remediated',
+        error: originCheck.reason,
+        debugEndpointDisabled: isDebugProbe,
+      },
+      executionTrace: [
+        `Checked Origin "${origin}" against explicit TRUSTED_CORS_ORIGINS allowlist -> DENIED.`,
+        'Omitted Access-Control-Allow-Origin and Access-Control-Allow-Credentials headers.',
+        isDebugProbe
+          ? `Disabled debug route "${probePath}" in hardened configuration.`
+          : 'Hardened Helmet headers attached.',
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  if (isDebugProbe) {
+    return {
+      vulnId: 'VULN-07',
+      mode,
+      statusCode: 404,
+      statusText: 'Not Found',
+      verdict: 'blocked',
+      verdictLabel: 'Debug Diagnostics Endpoint Disabled',
+      summary: `Trusted origin was allowed, but debug path "${probePath}" is disabled and returns 404.`,
+      responseHeaders: {
+        ...securityHeaders,
+        'access-control-allow-origin': origin,
+      },
+      responseBody: {
+        mode: 'remediated',
+        error: 'Not Found',
+      },
+      executionTrace: [
+        `Origin "${origin}" matched TRUSTED_CORS_ORIGINS allowlist.`,
+        `Blocked access to diagnostic route "${probePath}" (returns generic 404).`,
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  return {
+    vulnId: 'VULN-07',
+    mode,
+    statusCode: 200,
+    statusText: 'OK',
+    verdict: 'allowed_legitimate',
+    verdictLabel: 'Allowlisted Origin & Hardened Headers Verified',
+    summary: `Trusted origin "${origin}" passed strict CORS allowlist on ${probePath} with Helmet headers active.`,
+    responseHeaders: {
+      ...securityHeaders,
+      'access-control-allow-origin': origin,
+    },
+    responseBody: {
+      mode: 'remediated',
+      status: 'ok',
+      allowedOrigin: origin,
+      requestedPath: probePath,
+    },
+    executionTrace: [
+      `Origin "${origin}" matched TRUSTED_CORS_ORIGINS allowlist.`,
+      `Standard route "${probePath}" served with hardened Helmet headers and X-Powered-By disabled.`,
+    ],
+    durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+  };
+}
+
+async function runSupplyChainIntegrityTest(
+  mode: ExecutionMode,
+  rawWebhookPayload: string,
+  rawHeaderAndDigest: string,
+  startedAt: number,
+): Promise<LabExecutionResult> {
+  let parsedBody: Record<string, unknown>;
+  try {
+    const obj = JSON.parse(rawWebhookPayload);
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+      throw new Error('Must be JSON object');
+    }
+    parsedBody = obj as Record<string, unknown>;
+  } catch {
+    return {
+      vulnId: 'VULN-08',
+      mode,
+      statusCode: 400,
+      statusText: 'Bad Request',
+      verdict: 'blocked',
+      verdictLabel: 'Malformed Webhook JSON',
+      summary: 'Webhook payload must be a valid JSON object.',
+      responseHeaders: { 'content-type': 'application/json; charset=utf-8' },
+      responseBody: { mode, error: 'Invalid JSON webhook body.' },
+      executionTrace: ['JSON.parse failed on webhook payload.'],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  const pluginName = String(parsedBody.pluginPackage ?? 'invoice-pdf-renderer@2.4.1');
+  const pluginDigest = String(parsedBody.pluginIntegrity ?? '');
+  const canonicalPayload = JSON.stringify(parsedBody);
+  const effectiveSignature =
+    rawHeaderAndDigest.trim() === '__SIGN_WITH_VALID_WEBHOOK_SECRET__'
+      ? `sha256=${signWebhookBody(canonicalPayload)}`
+      : rawHeaderAndDigest.trim();
+
+  const sigValid = verifyWebhookSignature(canonicalPayload, effectiveSignature);
+  const pluginCheck = verifyPinnedPluginManifest(pluginName, pluginDigest);
+
+  if (mode === 'vulnerable') {
+    const exploited = !sigValid || !pluginCheck.verified;
+    return {
+      vulnId: 'VULN-08',
+      mode,
+      statusCode: 200,
+      statusText: 'OK',
+      verdict: exploited ? 'exploited' : 'allowed_legitimate',
+      verdictLabel: exploited
+        ? 'Exploit Succeeded — Unsigned Webhook & Unverified Plugin Accepted'
+        : 'Valid Signed Event Processed (Without Verification)',
+      summary: exploited
+        ? `Handler processed unverified webhook event "${String(parsedBody.event ?? 'unknown')}" and trusted unpinned plugin "${pluginName}" without HMAC or SHA-256 integrity checks.`
+        : 'Payload happened to be legitimate, though integrity checks were bypassed.',
+      responseHeaders: { 'content-type': 'application/json; charset=utf-8' },
+      responseBody: {
+        mode: 'vulnerable',
+        processedEvent: parsedBody.event ?? 'unknown',
+        invoiceId: parsedBody.invoiceId ?? null,
+        pluginLoaded: pluginName,
+        signatureVerified: false,
+        integrityHashChecked: false,
+      },
+      executionTrace: [
+        'SKIPPED X-Vanguard-Signature HMAC-SHA256 verification.',
+        `SKIPPED lockfile SHA-256 digest check for plugin "${pluginName}".`,
+        `Executed billing state mutation from untrusted webhook payload.`,
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  // REMEDIATED MODE
+  if (!sigValid || !pluginCheck.verified) {
+    const reasons: string[] = [];
+    if (!sigValid) {
+      reasons.push('Invalid or missing X-Vanguard-Signature HMAC-SHA256 header.');
+    }
+    if (!pluginCheck.verified) {
+      reasons.push(pluginCheck.reason);
+    }
+    return {
+      vulnId: 'VULN-08',
+      mode,
+      statusCode: 401,
+      statusText: 'Unauthorized',
+      verdict: 'blocked',
+      verdictLabel: 'Tampered Webhook / Unpinned Plugin Rejected',
+      summary: reasons.join(' '),
+      responseHeaders: {
+        'content-type': 'application/json; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+      },
+      responseBody: {
+        mode: 'remediated',
+        error: reasons.join(' '),
+        signatureValid: sigValid,
+        pluginIntegrityValid: pluginCheck.verified,
+        expectedPinnedPackages: Object.keys(PINNED_PLUGIN_DIGESTS),
+      },
+      executionTrace: [
+        `Webhook HMAC-SHA256 check (crypto.timingSafeEqual): ${sigValid ? 'PASS' : 'FAIL'}`,
+        `Plugin lockfile SHA-256 SRI check for "${pluginName}": ${pluginCheck.verified ? 'PASS' : 'FAIL'}`,
+        'Aborted billing webhook mutation and blocked unverified plugin load.',
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  return {
+    vulnId: 'VULN-08',
+    mode,
+    statusCode: 200,
+    statusText: 'OK',
+    verdict: 'allowed_legitimate',
+    verdictLabel: 'Signed Webhook & Pinned Plugin Verified',
+    summary: `Verified HMAC-SHA256 webhook signature and pinned SHA-256 integrity hash for "${pluginName}".`,
+    responseHeaders: {
+      'content-type': 'application/json; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+    },
+    responseBody: {
+      mode: 'remediated',
+      processedEvent: parsedBody.event ?? 'invoice.rendered',
+      pluginVerified: pluginName,
+      signatureValid: true,
+      pluginIntegrityValid: true,
+    },
+    executionTrace: [
+      'Verified X-Vanguard-Signature HMAC-SHA256 digest in constant time.',
+      pluginCheck.reason,
+      'Safely processed verified billing event.',
+    ],
+    durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+  };
+}
+
+async function runLoggingAndAlertingTest(
+  mode: ExecutionMode,
+  rawLoginIdentifier: string,
+  rawBurstAttempts: string,
+  startedAt: number,
+): Promise<LabExecutionResult> {
+  const attemptCount = Math.max(1, Math.min(200, Number.parseInt(rawBurstAttempts.trim() || '1', 10) || 1));
+  const hasCrlfInjection = /[\r\n]/.test(rawLoginIdentifier);
+  const burstPolicy = evaluateAuthBurstPolicy(attemptCount, 5);
+
+  if (mode === 'vulnerable') {
+    const forgedLine = `[WARN] AUTH_FAILED user=${rawLoginIdentifier} attempts=${attemptCount} token=Bearer_sandbox_secret_9912`;
+    const exploited = hasCrlfInjection || burstPolicy.rateLimited;
+    return {
+      vulnId: 'VULN-09',
+      mode,
+      statusCode: 200,
+      statusText: 'OK',
+      verdict: exploited ? 'exploited' : 'allowed_legitimate',
+      verdictLabel: exploited
+        ? 'Exploit Succeeded — Log Forged & Brute-Force Unalerted'
+        : 'Normal Login Audit Recorded',
+      summary: exploited
+        ? `Raw newline input injected forged log entries, plaintext token metadata leaked into logs, and ${attemptCount} rapid attempts triggered 0 security alerts.`
+        : 'Single benign login attempt processed without rate-limit abuse.',
+      responseHeaders: { 'content-type': 'application/json; charset=utf-8' },
+      responseBody: {
+        mode: 'vulnerable',
+        rawLogWritten: forgedLine,
+        logLinesCreated: forgedLine.split(/\r?\n/).length,
+        sensitiveTokenLogged: true,
+        attemptsPermitted: attemptCount,
+        siemAlertTriggered: false,
+      },
+      executionTrace: [
+        'Concatenated untrusted login identifier directly into plaintext log line.',
+        hasCrlfInjection
+          ? 'LOG INJECTION: Newline characters created forged log entries in audit trail!'
+          : 'No CRLF characters present.',
+        `Rate-limit & SIEM alerting disabled: permitted ${attemptCount} rapid failed logins with 0 alerts.`,
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  // REMEDIATED MODE
+  const sanitizedUser = sanitizeLogField(rawLoginIdentifier);
+  const structuredEvent = {
+    timestamp: new Date().toISOString(),
+    event: burstPolicy.rateLimited ? 'AUTH_RATE_LIMITED' : 'AUTH_ATTEMPT',
+    actor: sanitizedUser,
+    attemptCount,
+    token: '[REDACTED]',
+    alertCode: burstPolicy.alertCode,
+    alertSeverity: burstPolicy.alertSeverity,
+  };
+
+  if (burstPolicy.rateLimited) {
+    return {
+      vulnId: 'VULN-09',
+      mode,
+      statusCode: 429,
+      statusText: 'Too Many Requests',
+      verdict: 'blocked',
+      verdictLabel: 'Log Sanitized, Rate-Limited & SIEM Alert Fired',
+      summary: `Stripped CRLF control characters into a single structured JSON log record, redacted secrets, blocked attempt #${attemptCount} (HTTP 429), and triggered BRUTE_FORCE_THRESHOLD_EXCEEDED.`,
+      responseHeaders: {
+        'content-type': 'application/json; charset=utf-8',
+        'retry-after': '60',
+        'x-content-type-options': 'nosniff',
+      },
+      responseBody: {
+        mode: 'remediated',
+        error: 'Too many authentication attempts. Account throttled and security alert dispatched.',
+        structuredAuditRecord: structuredEvent,
+        crlfCharactersNeutralized: hasCrlfInjection,
+      },
+      executionTrace: [
+        'Stripped CR/LF and control characters via sanitizeLogField() before writing JSON log.',
+        'Redacted Authorization/token fields prior to serialization.',
+        `Attempt count (${attemptCount}) exceeded threshold (5) -> returned HTTP 429 and emitted SIEM alert.`,
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  return {
+    vulnId: 'VULN-09',
+    mode,
+    statusCode: 200,
+    statusText: 'OK',
+    verdict: hasCrlfInjection ? 'blocked' : 'allowed_legitimate',
+    verdictLabel: hasCrlfInjection
+      ? 'Log Injection Neutralized in Structured JSON Audit'
+      : 'Clean Structured Audit Event Recorded',
+    summary: hasCrlfInjection
+      ? 'Control characters were stripped into a single JSON log object with credentials redacted.'
+      : 'Normal authentication attempt logged in structured JSON format with secrets redacted.',
+    responseHeaders: {
+      'content-type': 'application/json; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+    },
+    responseBody: {
+      mode: 'remediated',
+      structuredAuditRecord: structuredEvent,
+      crlfCharactersNeutralized: hasCrlfInjection,
+    },
+    executionTrace: [
+      'Serialized event via structured JSON logger (1 atomic log record).',
+      'Redacted sensitive credential fields.',
+    ],
+    durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+  };
+}
+
+async function runExceptionalConditionsTest(
+  mode: ExecutionMode,
+  rawTransferJson: string,
+  startedAt: number,
+): Promise<LabExecutionResult> {
+  let parsedRaw: Record<string, unknown>;
+  try {
+    const obj = JSON.parse(rawTransferJson);
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+      throw new Error('Body must be a JSON object');
+    }
+    parsedRaw = obj as Record<string, unknown>;
+  } catch {
+    return {
+      vulnId: 'VULN-10',
+      mode,
+      statusCode: 400,
+      statusText: 'Bad Request',
+      verdict: 'blocked',
+      verdictLabel: 'Malformed Transfer JSON Rejected',
+      summary: 'Transfer payload is not valid JSON.',
+      responseHeaders: { 'content-type': 'application/json; charset=utf-8' },
+      responseBody: { mode, error: 'Invalid JSON request body.' },
+      executionTrace: ['JSON.parse failed cleanly without leaking stack trace.'],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  const amount = Number(parsedRaw.amountCents);
+  const simulateTimeout = Boolean(parsedRaw.simulateApprovalTimeout);
+  const isEdgeCaseAmount = !Number.isFinite(amount) || amount <= 0 || amount > 10_000_000;
+
+  if (mode === 'vulnerable') {
+    const exploited = simulateTimeout || isEdgeCaseAmount;
+    return {
+      vulnId: 'VULN-10',
+      mode,
+      statusCode: simulateTimeout ? 200 : isEdgeCaseAmount ? 200 : 200,
+      statusText: 'OK',
+      verdict: exploited ? 'exploited' : 'allowed_legitimate',
+      verdictLabel: exploited
+        ? 'Exploit Succeeded — Fail-Open Approval & Stack Leakage'
+        : 'Normal Transfer Processed',
+      summary: exploited
+        ? `Exception handler failed open on ${simulateTimeout ? 'approval service timeout' : 'negative/invalid transfer amount'}, authorizing transfer of ${String(parsedRaw.amountCents)} cents and leaking internal stack trace details.`
+        : 'Valid positive transfer processed without triggering exceptional condition.',
+      responseHeaders: { 'content-type': 'application/json; charset=utf-8' },
+      responseBody: {
+        mode: 'vulnerable',
+        transferApproved: true,
+        failOpenTriggered: simulateTimeout,
+        creditedAmountCents: amount,
+        destinationAccount: parsedRaw.destinationAccount ?? 'ACCT-9001',
+        leakedExceptionStack: exploited
+          ? 'Error: ApprovalServiceTimeout at verifyLedgerPolicy (/srv/vanguard/server/ledger.ts:142:11)\n    at processTransfer (/srv/vanguard/server/routes.ts:88:5)'
+          : null,
+      },
+      executionTrace: [
+        `Received transfer request: amountCents=${String(parsedRaw.amountCents)}, simulateApprovalTimeout=${simulateTimeout}`,
+        simulateTimeout
+          ? 'FAIL-OPEN BUG: catch (err) swallowed ApprovalServiceTimeout and defaulted approved = true!'
+          : isEdgeCaseAmount
+            ? 'MISSING BOUNDARY CHECK: Negative or non-finite amount reversed ledger balance direction!'
+            : 'Amount was positive and within bounds.',
+        exploited ? 'Serialized raw err.stack directly into HTTP JSON response.' : 'No exception thrown.',
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  // REMEDIATED MODE
+  const validated = LedgerTransferSchema.safeParse(parsedRaw);
+  if (!validated.success) {
+    return {
+      vulnId: 'VULN-10',
+      mode,
+      statusCode: 400,
+      statusText: 'Bad Request',
+      verdict: 'blocked',
+      verdictLabel: 'Invalid Edge-Case Input Rejected Cleanly',
+      summary: validated.error.issues.map((i) => i.message).join(' '),
+      responseHeaders: {
+        'content-type': 'application/json; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+      },
+      responseBody: {
+        mode: 'remediated',
+        error: validated.error.issues.map((i) => i.message).join(' '),
+        transferApproved: false,
+      },
+      executionTrace: [
+        'Validated payload with LedgerTransferSchema.strict() (positive integer cents, finite ceiling, ACCT regex).',
+        'Rejected invalid edge-case transfer before ledger state mutation.',
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  if (validated.data.simulateApprovalTimeout) {
+    return {
+      vulnId: 'VULN-10',
+      mode,
+      statusCode: 503,
+      statusText: 'Service Unavailable',
+      verdict: 'blocked',
+      verdictLabel: 'Fail-Closed Enforced — Transfer Denied Safely',
+      summary:
+        'Upstream approval service timed out; server failed closed (transferApproved=false), rolled back transaction, and returned a sanitized error without stack trace exposure.',
+      responseHeaders: {
+        'content-type': 'application/json; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+      },
+      responseBody: {
+        mode: 'remediated',
+        transferApproved: false,
+        error: 'Transfer approval service is temporarily unavailable. Transaction rolled back safely.',
+        correlationId: 'err_vanguard_failclosed_01',
+      },
+      executionTrace: [
+        'Approval dependency threw ApprovalServiceTimeout.',
+        'FAIL-CLOSED GUARD: Catch block set approved = false and rolled back ledger write.',
+        'Returned generic 503 message with correlationId; internal stack trace logged server-side only.',
+      ],
+      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  }
+
+  return {
+    vulnId: 'VULN-10',
+    mode,
+    statusCode: 200,
+    statusText: 'OK',
+    verdict: 'allowed_legitimate',
+    verdictLabel: 'Validated Transfer Approved Safely',
+    summary: `Approved finite positive transfer of ${validated.data.amountCents} cents to ${validated.data.destinationAccount}.`,
+    responseHeaders: {
+      'content-type': 'application/json; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+    },
+    responseBody: {
+      mode: 'remediated',
+      transferApproved: true,
+      amountCents: validated.data.amountCents,
+      destinationAccount: validated.data.destinationAccount,
+    },
+    executionTrace: [
+      'LedgerTransferSchema passed strict bounds check.',
+      'Approval dependency returned explicit ALLOW; transaction committed atomically.',
+    ],
+    durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+  };
+}
+

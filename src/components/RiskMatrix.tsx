@@ -97,28 +97,28 @@ const QUADRANTS: QuadrantDef[] = [
     id: 'low-high',
     title: 'Targeted High Impact',
     subtitle: 'Lower Exploitability · High Impact',
-    surfaceClass: 'bg-amber-50/45 border-amber-200/80',
+    surfaceClass: 'bg-amber-950/25 border-amber-900/50',
     match: (m) => !m.highExploitability && m.highImpact,
   },
   {
     id: 'high-high',
     title: 'Critical Priority',
     subtitle: 'High Exploitability · High Impact',
-    surfaceClass: 'bg-red-50/55 border-red-200/80',
+    surfaceClass: 'bg-red-950/30 border-red-900/55',
     match: (m) => m.highExploitability && m.highImpact,
   },
   {
     id: 'low-low',
     title: 'Contained Exposure',
     subtitle: 'Lower Exploitability · Moderate Impact',
-    surfaceClass: 'bg-slate-50/70 border-slate-200',
+    surfaceClass: 'bg-slate-950/55 border-slate-800',
     match: (m) => !m.highExploitability && !m.highImpact,
   },
   {
     id: 'high-low',
     title: 'Broad Surface Exposure',
     subtitle: 'High Exploitability · Moderate Impact',
-    surfaceClass: 'bg-amber-50/35 border-amber-200/70',
+    surfaceClass: 'bg-amber-950/20 border-amber-900/40',
     match: (m) => m.highExploitability && !m.highImpact,
   },
 ];
@@ -163,22 +163,22 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
         onClick={() => setSelectedId(finding.id)}
         className={`w-full text-left px-3 py-2.5 rounded-lg border transition-colors ${
           isSelected
-            ? 'bg-white border-blue-600 ring-1 ring-blue-600/20'
-            : 'bg-white border-slate-200 hover:border-slate-300'
+            ? 'bg-slate-900 border-blue-500 ring-1 ring-blue-500/30'
+            : 'bg-[#0D1321] border-slate-800 hover:border-slate-600'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="font-mono text-xs font-semibold text-slate-900 shrink-0">
+            <span className="font-mono text-xs font-semibold text-slate-100 shrink-0">
               {finding.id}
             </span>
-            <span className="text-xs font-medium text-slate-800 truncate">
+            <span className="text-xs font-medium text-slate-300 truncate">
               {finding.shortTitle}
             </span>
           </div>
           <FindingStatusIndicator status={status} compact />
         </div>
-        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500 font-mono tabular-nums">
+        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
           <span className={severityTextClass(finding.severity)}>{finding.severity}</span>
           <span>
             Exp {metrics.exploitabilityScore.toFixed(1)} · Imp {metrics.impactScore.toFixed(1)}
@@ -191,15 +191,15 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
   return (
     <section
       aria-label="Vulnerability risk matrix"
-      className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+      className="bg-[#111827] border border-slate-800 rounded-xl overflow-hidden"
     >
       {/* Header */}
-      <div className="px-6 py-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="px-6 py-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-950">
+          <h2 className="text-lg font-semibold text-slate-50">
             Risk Matrix: Exploitability vs. Impact
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             Derived directly from each finding&apos;s CVSS v3.1 Exploitability and Impact
             subscores. Select any node to inspect metrics or jump to remediation.
           </p>
@@ -208,15 +208,15 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
         <div
           role="group"
           aria-label="Risk matrix scope"
-          className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start shrink-0"
+          className="flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-lg self-start shrink-0"
         >
           <button
             type="button"
             onClick={() => setScopeFilter('all')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
               scopeFilter === 'all'
-                ? 'bg-white text-slate-950 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-slate-800 text-white shadow-xs'
+                : 'text-slate-400 hover:text-slate-100'
             }`}
           >
             All Audited ({enrichedFindings.length})
@@ -226,8 +226,8 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
             onClick={() => setScopeFilter('open_only')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
               scopeFilter === 'open_only'
-                ? 'bg-white text-slate-950 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-slate-800 text-white shadow-xs'
+                : 'text-slate-400 hover:text-slate-100'
             }`}
           >
             Unresolved Only (
@@ -248,13 +248,13 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
           <div className="flex gap-3">
             {/* Vertical Axis Label */}
             <div className="hidden sm:flex flex-col justify-between items-center py-6 w-6 shrink-0 select-none">
-              <span className="text-[11px] font-medium text-slate-500 [writing-mode:vertical-rl] rotate-180 whitespace-nowrap">
+              <span className="text-[11px] font-medium text-slate-400 [writing-mode:vertical-rl] rotate-180 whitespace-nowrap">
                 High Impact
               </span>
-              <span className="text-[11px] font-semibold text-slate-800 [writing-mode:vertical-rl] rotate-180 whitespace-nowrap">
+              <span className="text-[11px] font-semibold text-slate-200 [writing-mode:vertical-rl] rotate-180 whitespace-nowrap">
                 Impact ↑
               </span>
-              <span className="text-[11px] font-medium text-slate-500 [writing-mode:vertical-rl] rotate-180 whitespace-nowrap">
+              <span className="text-[11px] font-medium text-slate-400 [writing-mode:vertical-rl] rotate-180 whitespace-nowrap">
                 Moderate Impact
               </span>
             </div>
@@ -271,18 +271,18 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <h3 className="text-xs font-semibold text-slate-900">
+                          <h3 className="text-xs font-semibold text-slate-100">
                             {quadrant.title}
                           </h3>
-                          <p className="text-[11px] text-slate-500 mt-0.5">{quadrant.subtitle}</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">{quadrant.subtitle}</p>
                         </div>
-                        <span className="font-mono tabular-nums text-xs font-semibold text-slate-700">
+                        <span className="font-mono tabular-nums text-xs font-semibold text-slate-300">
                           {items.length}
                         </span>
                       </div>
 
                       {items.length === 0 ? (
-                        <div className="flex-1 flex items-center justify-center py-4 text-xs text-slate-400 text-center">
+                        <div className="flex-1 flex items-center justify-center py-4 text-xs text-slate-500 text-center">
                           {scopeFilter === 'open_only'
                             ? '0 unresolved findings in quadrant'
                             : 'No findings in this quadrant'}
@@ -300,7 +300,7 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
               </div>
 
               {/* Horizontal Axis Label */}
-              <div className="grid grid-cols-2 items-center pt-1 text-[11px] text-slate-500 select-none">
+              <div className="grid grid-cols-2 items-center pt-1 text-[11px] text-slate-400 select-none">
                 <div className="text-center font-medium">
                   Lower Exploitability (CVSS Exp &lt; 2.8)
                 </div>
@@ -313,25 +313,25 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
         </div>
 
         {/* Right: Selected Finding Risk Detail */}
-        <aside className="xl:col-span-4 border border-slate-200 rounded-lg p-5 space-y-4 bg-slate-50/50">
+        <aside className="xl:col-span-4 border border-slate-800 rounded-lg p-5 space-y-4 bg-[#0D1321]">
           <div>
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-              <span className="font-mono font-semibold text-slate-900">
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+              <span className="font-mono font-semibold text-slate-100">
                 {selectedEntry.finding.id}
               </span>
               <FindingStatusIndicator status={selectedEntry.status} />
             </div>
-            <h3 className="mt-1.5 text-sm font-semibold text-slate-950 leading-snug">
+            <h3 className="mt-1.5 text-sm font-semibold text-slate-50 leading-snug">
               {selectedEntry.finding.title}
             </h3>
-            <div className="mt-1 text-xs text-slate-500">
+            <div className="mt-1 text-xs text-slate-400">
               <span className={severityTextClass(selectedEntry.finding.severity)}>
                 {selectedEntry.finding.severity}
               </span>
               <span className="mx-1.5" aria-hidden="true">
                 ·
               </span>
-              <span className="font-mono tabular-nums text-slate-700">
+              <span className="font-mono tabular-nums text-slate-200">
                 CVSS {selectedEntry.finding.cvssScore}
               </span>
               <span className="mx-1.5" aria-hidden="true">
@@ -342,17 +342,17 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
           </div>
 
           {/* Subscore Bars */}
-          <div className="space-y-3 pt-3 border-t border-slate-200/80">
+          <div className="space-y-3 pt-3 border-t border-slate-800">
             <div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-600 font-medium">Exploitability Subscore</span>
-                <span className="font-mono tabular-nums font-semibold text-slate-900">
+                <span className="text-slate-300 font-medium">Exploitability Subscore</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-100">
                   {selectedEntry.metrics.exploitabilityScore.toFixed(2)} / 3.89
                 </span>
               </div>
-              <div className="mt-1.5 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+              <div className="mt-1.5 h-1.5 bg-slate-800 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-blue-700 rounded-full transition-all duration-150"
+                  className="h-full bg-blue-500 rounded-full transition-all duration-150"
                   style={{
                     width: `${Math.min(100, (selectedEntry.metrics.exploitabilityScore / 3.89) * 100)}%`,
                   }}
@@ -362,14 +362,14 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
 
             <div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-600 font-medium">Impact Subscore</span>
-                <span className="font-mono tabular-nums font-semibold text-slate-900">
+                <span className="text-slate-300 font-medium">Impact Subscore</span>
+                <span className="font-mono tabular-nums font-semibold text-slate-100">
                   {selectedEntry.metrics.impactScore.toFixed(2)} / 6.05
                 </span>
               </div>
-              <div className="mt-1.5 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+              <div className="mt-1.5 h-1.5 bg-slate-800 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-red-600 rounded-full transition-all duration-150"
+                  className="h-full bg-red-500 rounded-full transition-all duration-150"
                   style={{
                     width: `${Math.min(100, (selectedEntry.metrics.impactScore / 6.05) * 100)}%`,
                   }}
@@ -379,39 +379,39 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
           </div>
 
           {/* Parsed Vector Breakdown */}
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 pt-3 border-t border-slate-200/80 text-xs">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 pt-3 border-t border-slate-800 text-xs">
             <div>
-              <dt className="text-slate-500">Privileges Required</dt>
-              <dd className="font-mono text-slate-900 font-medium">
+              <dt className="text-slate-400">Privileges Required</dt>
+              <dd className="font-mono text-slate-100 font-medium">
                 {selectedEntry.metrics.pr === 'N' ? 'None' : METRIC_LABELS[selectedEntry.metrics.pr]}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">User Interaction</dt>
-              <dd className="font-mono text-slate-900 font-medium">
+              <dt className="text-slate-400">User Interaction</dt>
+              <dd className="font-mono text-slate-100 font-medium">
                 {selectedEntry.metrics.ui === 'N' ? 'None' : 'Required'}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">CIA Impact</dt>
-              <dd className="font-mono text-slate-900 font-medium">
+              <dt className="text-slate-400">CIA Impact</dt>
+              <dd className="font-mono text-slate-100 font-medium">
                 C:{selectedEntry.metrics.c} / I:{selectedEntry.metrics.i} / A:
                 {selectedEntry.metrics.a}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Scope</dt>
-              <dd className="font-mono text-slate-900 font-medium">
+              <dt className="text-slate-400">Scope</dt>
+              <dd className="font-mono text-slate-100 font-medium">
                 {METRIC_LABELS[selectedEntry.metrics.scope]}
               </dd>
             </div>
           </dl>
 
-          <div className="pt-3 border-t border-slate-200/80 flex items-center gap-2.5">
+          <div className="pt-3 border-t border-slate-800 flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => onNavigate({ kind: 'report', vulnId: selectedEntry.finding.id })}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors whitespace-nowrap"
             >
               <span>Open Report</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -419,7 +419,7 @@ export function RiskMatrix({ findingStatuses, onNavigate }: RiskMatrixProps) {
             <button
               type="button"
               onClick={() => onNavigate({ kind: 'lab', vulnId: selectedEntry.finding.id })}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-200 bg-slate-900 border border-slate-700 hover:bg-slate-800 hover:text-white rounded-lg transition-colors whitespace-nowrap"
             >
               <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Test Live</span>

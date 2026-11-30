@@ -16,12 +16,14 @@ async function startServer() {
   app.set('trust proxy', 1);
 
   // Modern HTTP security headers via Helmet.
-  // frameguard and strict frame-ancestors are omitted so AI Studio preview iframe embeds cleanly.
+  // Cross-origin & framing policies are relaxed so the AI Studio preview proxy/iframe embeds cleanly.
   app.use(
     helmet({
       frameguard: false,
       contentSecurityPolicy: false,
       crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: false,
+      crossOriginResourcePolicy: false,
     }),
   );
 
@@ -117,6 +119,34 @@ async function startServer() {
   // Allowlist-confined repository document reader for the in-app Repo & README viewer
   const REPO_ALLOWLIST: Record<string, string> = {
     'README.md': path.resolve(process.cwd(), 'README.md'),
+    'docs/guides/01-setup-and-sandboxing.md': path.resolve(
+      process.cwd(),
+      'docs/guides/01-setup-and-sandboxing.md',
+    ),
+    'docs/guides/02-vulnerability-taxonomy.md': path.resolve(
+      process.cwd(),
+      'docs/guides/02-vulnerability-taxonomy.md',
+    ),
+    'docs/guides/03-live-exploit-lab-workflow.md': path.resolve(
+      process.cwd(),
+      'docs/guides/03-live-exploit-lab-workflow.md',
+    ),
+    'docs/guides/04-remediation-patterns.md': path.resolve(
+      process.cwd(),
+      'docs/guides/04-remediation-patterns.md',
+    ),
+    'docs/guides/05-input-validation-and-boundaries.md': path.resolve(
+      process.cwd(),
+      'docs/guides/05-input-validation-and-boundaries.md',
+    ),
+    'docs/guides/06-verification-and-evaluation.md': path.resolve(
+      process.cwd(),
+      'docs/guides/06-verification-and-evaluation.md',
+    ),
+    'docs/guides/07-contributing-new-findings.md': path.resolve(
+      process.cwd(),
+      'docs/guides/07-contributing-new-findings.md',
+    ),
     'vulnerable-app/routes.vulnerable.ts': path.resolve(process.cwd(), 'vulnerable-app/routes.vulnerable.ts'),
     'server/security.ts': path.resolve(process.cwd(), 'server/security.ts'),
     'docs/vulnerabilities/01-sql-injection.md': path.resolve(process.cwd(), 'docs/vulnerabilities/01-sql-injection.md'),
@@ -140,6 +170,22 @@ async function startServer() {
       process.cwd(),
       'docs/vulnerabilities/06-path-traversal-and-ssrf.md',
     ),
+    'docs/vulnerabilities/07-security-misconfiguration.md': path.resolve(
+      process.cwd(),
+      'docs/vulnerabilities/07-security-misconfiguration.md',
+    ),
+    'docs/vulnerabilities/08-supply-chain-and-integrity.md': path.resolve(
+      process.cwd(),
+      'docs/vulnerabilities/08-supply-chain-and-integrity.md',
+    ),
+    'docs/vulnerabilities/09-security-logging-and-alerting.md': path.resolve(
+      process.cwd(),
+      'docs/vulnerabilities/09-security-logging-and-alerting.md',
+    ),
+    'docs/vulnerabilities/10-mishandling-exceptional-conditions.md': path.resolve(
+      process.cwd(),
+      'docs/vulnerabilities/10-mishandling-exceptional-conditions.md',
+    ),
   };
 
   app.get('/api/repo/files', (_req, res) => {
@@ -162,7 +208,8 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: { server: httpServer },
+        allowedHosts: true,
+        ws: { server: httpServer },
       },
       appType: 'spa',
     });

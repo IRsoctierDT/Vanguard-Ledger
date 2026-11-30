@@ -8,14 +8,17 @@
 
 @layer base {
   html {
+    color-scheme: dark;
     font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #fafafb;
+    color: #f1f5f9;
+    background-color: #090d16;
+    letter-spacing: 0.01em;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+    letter-spacing: -0.015em;
   }
 
   code, pre, kbd, samp {
