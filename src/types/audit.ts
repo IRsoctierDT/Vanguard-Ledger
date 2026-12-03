@@ -1,6 +1,6 @@
 export type FindingStatus = 'open' | 'in_progress' | 'remediated' | 'verified';
 
-export type ServerHealthStatus = 'checking' | 'connected' | 'offline';
+export type ServerHealthStatus = 'checking' | 'connected' | 'offline' | 'preview';
 
 export type WorkspaceView =
   | { kind: 'overview' }

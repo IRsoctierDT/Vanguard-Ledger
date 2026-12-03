@@ -32,7 +32,7 @@ interface AuditOverviewProps {
   onRunVerificationSuite: () => void;
 }
 
-const ARCH_IMAGE_PATH = '/src/assets/images/security_architecture_schematic_1795722366298.jpg';
+const ARCH_IMAGE_PATH = `${import.meta.env.BASE_URL}src/assets/images/security_architecture_schematic_1795722366298.jpg`;
 
 export function AuditOverview({
   onNavigate,
