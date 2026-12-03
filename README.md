@@ -111,6 +111,26 @@ npm run build
 
 ---
 
+## Testing
+
+Unit tests use [Vitest](https://vitest.dev) and live in `tests/`.
+
+```bash
+npm test             # run once
+npm run test:watch   # re-run on change
+```
+
+`tests/security.test.ts` covers the remediation helpers in `server/security.ts`: HTML escaping, password hashing, access-token signing and forgery rejection, export-filename confinement, and SSRF filtering of webhook URLs.
+
+### Run/debug configurations
+
+| IDE | Location | Configurations |
+|---|---|---|
+| VS Code / Cursor | `.vscode/launch.json` | Dev server, Open dashboard in Chrome, Tests (Vitest), Debug current test file |
+| PyCharm / WebStorm | `.run/*.run.xml` | Dev server, Tests (Vitest) |
+
+---
+
 ## Learn More
 
 Explore the full documentation suite to go deeper into local sandboxing, vulnerability classes, live exploit reproduction, hardening patterns, automated verification, and adding new findings:
