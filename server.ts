@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -16,7 +17,7 @@ async function startServer() {
   app.set('trust proxy', 1);
 
   // Modern HTTP security headers via Helmet.
-  // Cross-origin & framing policies are relaxed so the AI Studio preview proxy/iframe embeds cleanly.
+  // Cross-origin & framing policies are relaxed so a hosted preview proxy/iframe can embed the workbench.
   app.use(
     helmet({
       frameguard: false,
