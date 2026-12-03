@@ -6,6 +6,22 @@ This repository audits **Vanguard Ledger**, a multi-tenant B2B invoicing and fin
 
 ---
 
+## Dashboard Preview
+
+**Live preview:** https://irsoctierdt.github.io/Vanguard-Ledger/
+
+The hosted preview is a static build with no backend. Its lab results are recorded output from the real engine (`server/labEngine.ts`), captured at build time by `scripts/build-preview-snapshot.ts` for every built-in payload preset. Custom payloads and live execution need the local server: `npm run dev`.
+
+![Audit overview](docs/preview/overview.png)
+
+![Live exploit and remediation lab, before/after comparison](docs/preview/exploit-lab.png)
+
+![Risk taxonomy](docs/preview/risk-taxonomy.png)
+
+The preview is built and published by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (`npm run build:preview`).
+
+---
+
 ## What This Project Demonstrates
 
 - **Finding real vulnerabilities beyond surface checklists:** Identifying root causes across SQL query construction, object-level authorization, mass assignment, DOM injection, cryptographic token verification, and filesystem/network boundaries.

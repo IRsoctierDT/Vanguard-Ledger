@@ -7,6 +7,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { VULNERABILITY_FINDINGS } from './src/shared/auditCatalog.ts';
+import { REPO_FILE_PATHS } from './src/shared/repoFiles.ts';
 import { LabTestRequestSchema, runLabExecution } from './server/labEngine.ts';
 
 async function startServer() {
@@ -75,7 +76,7 @@ async function startServer() {
     }
   });
 
-  // Run all 6 exploit payloads against BOTH vulnerable baseline & remediated code
+  // Run every finding's default exploit payload against BOTH vulnerable baseline & remediated code
   app.post('/api/audit/verify-all', async (_req, res) => {
     try {
       const suiteResults = await Promise.all(
@@ -118,76 +119,9 @@ async function startServer() {
   });
 
   // Allowlist-confined repository document reader for the in-app Repo & README viewer
-  const REPO_ALLOWLIST: Record<string, string> = {
-    'README.md': path.resolve(process.cwd(), 'README.md'),
-    'docs/guides/01-setup-and-sandboxing.md': path.resolve(
-      process.cwd(),
-      'docs/guides/01-setup-and-sandboxing.md',
-    ),
-    'docs/guides/02-vulnerability-taxonomy.md': path.resolve(
-      process.cwd(),
-      'docs/guides/02-vulnerability-taxonomy.md',
-    ),
-    'docs/guides/03-live-exploit-lab-workflow.md': path.resolve(
-      process.cwd(),
-      'docs/guides/03-live-exploit-lab-workflow.md',
-    ),
-    'docs/guides/04-remediation-patterns.md': path.resolve(
-      process.cwd(),
-      'docs/guides/04-remediation-patterns.md',
-    ),
-    'docs/guides/05-input-validation-and-boundaries.md': path.resolve(
-      process.cwd(),
-      'docs/guides/05-input-validation-and-boundaries.md',
-    ),
-    'docs/guides/06-verification-and-evaluation.md': path.resolve(
-      process.cwd(),
-      'docs/guides/06-verification-and-evaluation.md',
-    ),
-    'docs/guides/07-contributing-new-findings.md': path.resolve(
-      process.cwd(),
-      'docs/guides/07-contributing-new-findings.md',
-    ),
-    'vulnerable-app/routes.vulnerable.ts': path.resolve(process.cwd(), 'vulnerable-app/routes.vulnerable.ts'),
-    'server/security.ts': path.resolve(process.cwd(), 'server/security.ts'),
-    'docs/vulnerabilities/01-sql-injection.md': path.resolve(process.cwd(), 'docs/vulnerabilities/01-sql-injection.md'),
-    'docs/vulnerabilities/02-broken-access-control-idor.md': path.resolve(
-      process.cwd(),
-      'docs/vulnerabilities/02-broken-access-control-idor.md',
-    ),
-    'docs/vulnerabilities/03-mass-assignment.md': path.resolve(
-      process.cwd(),
-      'docs/vulnerabilities/03-mass-assignment.md',
-    ),
-    'docs/vulnerabilities/04-stored-xss-and-csp.md': path.resolve(
-      process.cwd(),
-      'docs/vulnerabilities/04-stored-xss-and-csp.md',
-    ),
-    'docs/vulnerabilities/05-broken-auth-token-forgery.md': path.resolve(
-      process.cwd(),
-      'docs/vulnerabilities/05-broken-auth-token-forgery.md',
-    ),
-    'docs/vulnerabilities/06-path-traversal-and-ssrf.md': path.resolve(
-      process.cwd(),
-      'docs/vulnerabilities/06-path-traversal-and-ssrf.md',
-    ),
-    'docs/vulnerabilities/07-security-misconfiguration.md': path.resolve(
-      process.cwd(),
-      'docs/vulnerabilities/07-security-misconfiguration.md',
-    ),
-    'docs/vulnerabilities/08-supply-chain-and-integrity.md': path.resolve(
-      process.cwd(),
-      'docs/vulnerabilities/08-supply-chain-and-integrity.md',
-    ),
-    'docs/vulnerabilities/09-security-logging-and-alerting.md': path.resolve(
-      process.cwd(),
-      'docs/vulnerabilities/09-security-logging-and-alerting.md',
-    ),
-    'docs/vulnerabilities/10-mishandling-exceptional-conditions.md': path.resolve(
-      process.cwd(),
-      'docs/vulnerabilities/10-mishandling-exceptional-conditions.md',
-    ),
-  };
+  const REPO_ALLOWLIST: Record<string, string> = Object.fromEntries(
+    REPO_FILE_PATHS.map((relPath) => [relPath, path.resolve(process.cwd(), relPath)]),
+  );
 
   app.get('/api/repo/files', (_req, res) => {
     res.json({ files: Object.keys(REPO_ALLOWLIST) });
