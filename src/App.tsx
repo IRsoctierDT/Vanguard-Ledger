@@ -17,6 +17,7 @@ import {
   type VerificationSuiteResponse,
   type WorkspaceView,
 } from './types/audit';
+import { apiFetch, IS_STATIC_PREVIEW, STATIC_PREVIEW_NOTICE } from './lib/api';
 
 function createInitialStatuses(): Record<string, FindingStatus> {
   const initial: Record<string, FindingStatus> = {};
@@ -38,9 +39,13 @@ export default function App() {
   const [serverHealth, setServerHealth] = useState<ServerHealthStatus>('checking');
 
   const checkServerHealth = useCallback(async () => {
+    if (IS_STATIC_PREVIEW) {
+      setServerHealth('preview');
+      return;
+    }
     setServerHealth('checking');
     try {
-      const res = await fetch('/api/health');
+      const res = await apiFetch('/api/health');
       setServerHealth(res.ok ? 'connected' : 'offline');
     } catch {
       setServerHealth('offline');
@@ -82,13 +87,13 @@ export default function App() {
     setSuiteRunning(true);
     setSuiteError(null);
     try {
-      const res = await fetch('/api/audit/verify-all', { method: 'POST' });
+      const res = await apiFetch('/api/audit/verify-all', { method: 'POST' });
       if (!res.ok) {
         throw new Error(`Verification suite failed with HTTP ${res.status}`);
       }
       const data = (await res.json()) as VerificationSuiteResponse;
       setSuiteResult(data);
-      setServerHealth('connected');
+      setServerHealth(IS_STATIC_PREVIEW ? 'preview' : 'connected');
       setFindingStatuses((prev) => {
         const next = { ...prev };
         for (const item of data.results) {
@@ -196,6 +201,15 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {IS_STATIC_PREVIEW && (
+          <div
+            role="note"
+            className="border-b border-sky-900/60 bg-sky-950/40 px-4 sm:px-8 py-2 text-xs text-sky-200"
+          >
+            {STATIC_PREVIEW_NOTICE}
+          </div>
+        )}
 
         <main className="flex-1 w-full max-w-[1220px] mx-auto px-4 sm:px-8 py-8">
           {view.kind === 'overview' && (

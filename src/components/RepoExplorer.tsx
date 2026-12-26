@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, Download, FileCode2, FileText, Loader2 } from 'lucide-react';
 import { generateFullAuditBundleMarkdown } from '../shared/auditCatalog';
 import { downloadTextFile } from '../types/audit';
+import { apiFetch } from '../lib/api';
 
 interface RepoExplorerProps {
   initialFile?: string;
@@ -64,7 +65,7 @@ export function RepoExplorer({ initialFile = 'README.md' }: RepoExplorerProps) {
     setLoading(true);
     setError(null);
 
-    fetch(`/api/repo/file?path=${encodeURIComponent(activeFile)}`)
+    apiFetch(`/api/repo/file?path=${encodeURIComponent(activeFile)}`)
       .then(async (res) => {
         if (!res.ok) {
           throw new Error(`Could not load ${activeFile}`);

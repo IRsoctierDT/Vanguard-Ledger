@@ -69,7 +69,13 @@ export function ConnectionStatusIndicator({
           dotClass: 'bg-emerald-400',
           textClass: 'text-slate-200',
         }
-      : status === 'checking'
+      : status === 'preview'
+        ? {
+            label: 'Static Preview · Recorded Results',
+            dotClass: 'bg-sky-400',
+            textClass: 'text-slate-200',
+          }
+        : status === 'checking'
         ? {
             label: 'Checking API...',
             dotClass: 'bg-amber-400',
